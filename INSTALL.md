@@ -4,7 +4,13 @@ This guide covers all methods to install or compile **CalculiX GraphiX (GLFW Edi
 
 ---
 
-## 1. Quick Start (Universal 1-Liner)
+## 1. Quick Start (Desktop Installers & Universal 1-Liner)
+
+### Desktop Installers (macOS & Windows)
+* **macOS (Apple Silicon `arm64`)**: Download `CalculiX-GraphiX-GLFW-macOS-arm64.dmg` from the [Releases Page](https://github.com/carlomontec/CalculiX-GraphiX-GLFW/releases/latest), drag `CalculiX GraphiX GLFW.app` into `Applications`, and run `Install CLI Tool.command` to add `cgx` and `cgx_glfw` symlinks in `~/.local/bin`.
+* **Windows (`x86_64`)**: Download `CalculiX-GraphiX-GLFW-Setup-windows-x86_64.exe` from the [Releases Page](https://github.com/carlomontec/CalculiX-GraphiX-GLFW/releases/latest) to install `cgx_glfw.exe` / `cgx.exe`, Start Menu shortcuts, `.frd`/`.fbl`/`.fbd`/`.inp` file associations, and `PATH` configuration.
+
+### Universal 1-Liner (macOS, Linux, and Windows)
 
 For **macOS (Apple Silicon)** and **Linux (x86_64 & ARM64)**:
 
@@ -12,18 +18,21 @@ For **macOS (Apple Silicon)** and **Linux (x86_64 & ARM64)**:
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/carlomontec/CalculiX-GraphiX-GLFW/main/install.sh)"
 ```
 
-The script offers two modes:
-1. **Pre-built binary**: Downloads the latest release binary for your platform.
-2. **Build from source**: Installs required build tools and compiles locally via CMake.
+The script offers:
+1. **Desktop App + CLI (macOS `arm64` default)**: Downloads the `.dmg`, installs `CalculiX GraphiX GLFW.app`, and symlinks `~/.local/bin/cgx` and `~/.local/bin/cgx_glfw` to the app binary.
+2. **Pre-built CLI binary**: Downloads the latest standalone release binary for your platform.
+3. **Build from source**: Installs required build tools and compiles locally via CMake.
 
 ### Unattended Flags:
 ```bash
-./install.sh --binary   # Fast pre-built install
+./install.sh --app      # macOS (arm64): install .app bundle + CLI symlinks
+./install.sh --app-dir ~/Applications --app  # Custom Applications folder
+./install.sh --binary   # Fast pre-built CLI binary install
 ./install.sh --build    # Local compilation from latest release tag
 ./install.sh --head     # Local compilation from latest 'main' branch
 ```
 
-The binary is installed into `~/.local/bin/cgx_glfw` and added to your `PATH`.
+CLI binaries/symlinks are installed into `~/.local/bin` and added to your `PATH`.
 
 ---
 
@@ -35,15 +44,15 @@ Pre-compiled standalone binaries, installers, and `SHA256SUMS.txt` checksums are
   * **DMG Installer**: `CalculiX-GraphiX-GLFW-macOS-arm64.dmg` — drag `CalculiX GraphiX GLFW.app` to `Applications`, and optionally run `Install CLI Tool.command` to add user-space `cgx` / `cgx_glfw` links in `~/.local/bin`.
   * **Standalone CLI binary**: `cgx_glfw-macos-arm64` (statically links GLFW; zero Homebrew runtime dependency).
 * **Windows (`x86_64`)**:
-  * **Windows Installer**: `CalculiX-GraphiX-GLFW-Setup-windows-x86_64.exe` — installs `cgx_glfw.exe` and `cgx.exe`, registers `.frd`/`.fbl`/`.inp` file associations, and optionally adds the install folder to `PATH`.
+  * **Windows Installer**: `CalculiX-GraphiX-GLFW-Setup-windows-x86_64.exe` — installs `cgx_glfw.exe` and `cgx.exe`, registers `.frd`/`.fbl`/`.fbd`/`.inp` file associations, and optionally adds the install folder to `PATH`.
   * **Standalone CLI binary**: `cgx_glfw-windows-x86_64.exe` (statically linked against GLFW and C/C++ runtimes; zero MSYS2 DLL dependencies).
   ```powershell
-  # PowerShell 1-Liner (binary + PATH setup):
+  # PowerShell 1-Liner (Desktop Setup Wizard, standalone binary, or MSYS2 build):
   irm https://raw.githubusercontent.com/carlomontec/CalculiX-GraphiX-GLFW/main/install.ps1 | iex
   ```
   For unattended or customized runs:
-  - Local script flags: `.\install.ps1 -Mode binary|build|head|uninstall [-InstallDir <dir>] [-Tag <tag>] [-Force] [-NonInteractive]`
-  - 1-liner environment variables: `$env:CGX_MODE` (`auto` | `binary` | `build` | `head` | `uninstall`), `$env:CGX_INSTALL_DIR`, `$env:CGX_TAG`, `$env:CGX_FORCE=1`, `$env:CGX_NON_INTERACTIVE=1`, `$env:CGX_KEEP_SOURCE=1`, `$env:CGX_SKIP_PATH=1`
+  - Local script flags: `.\install.ps1 -Mode installer|binary|build|head|uninstall [-InstallDir <dir>] [-Tag <tag>] [-Force] [-NonInteractive]`
+  - 1-liner environment variables: `$env:CGX_MODE` (`auto` | `installer` | `binary` | `build` | `head` | `uninstall`), `$env:CGX_INSTALL_DIR`, `$env:CGX_TAG`, `$env:CGX_FORCE=1`, `$env:CGX_NON_INTERACTIVE=1`, `$env:CGX_KEEP_SOURCE=1`, `$env:CGX_SKIP_PATH=1`
 * **Linux (`x86_64` & `arm64` / `aarch64`)**:
   * **Desktop Bundle**: `cgx_glfw-linux-x86_64.tar.gz` or `cgx_glfw-linux-arm64.tar.gz` — extract and run `./install-desktop.sh` to install `cgx_glfw` / `cgx` into `~/.local/bin` and `.desktop`/MIME associations into `~/.local/share` without `sudo`.
   * **Standalone CLI binary**: `cgx_glfw-linux-x86_64` or `cgx_glfw-linux-arm64` — built on Ubuntu 22.04 (`glibc 2.35`) with static GLFW 3.4 (runtime `dlopen` for X11 and Wayland) and static C++ runtime.
@@ -174,7 +183,7 @@ You should see the 3D beam model with dark mode background, 3D perspective proje
 
 ### Linux and macOS
 
-Run the universal uninstaller or remove binaries manually:
+Run the universal uninstaller (removes CLI binaries/symlinks, optional `~/.cgx` cache, `PATH` entries, and user-writable macOS `.app` bundles) or remove binaries manually:
 
 ```bash
 # Universal 1-liner uninstaller
@@ -193,4 +202,4 @@ rm -rf ~/.cgx
   ```
   You can also choose option **`[4] Uninstall`** in `install.ps1` (or run `.\install.ps1 -Mode uninstall`).
 * **Windows Setup (`.exe` installer)**:
-  Re-run `CalculiX-GraphiX-GLFW-Setup-windows-x86_64.exe` and choose **Uninstall**, or uninstall **CalculiX GraphiX GLFW** from Windows **Settings → Apps → Installed apps** (removes binaries, shortcuts, `.frd`/`.fbl`/`.inp` file associations, and `PATH` entry).
+  Re-run `CalculiX-GraphiX-GLFW-Setup-windows-x86_64.exe` and choose **Uninstall**, or uninstall **CalculiX GraphiX GLFW** from Windows **Settings → Apps → Installed apps** (removes binaries, shortcuts, `.frd`/`.fbl`/`.fbd`/`.inp` file associations, and `PATH` entry).

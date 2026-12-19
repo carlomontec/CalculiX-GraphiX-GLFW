@@ -65,6 +65,13 @@ Root: HKA; Subkey: "Software\Classes\CalculiX.FBL"; ValueType: string; ValueName
 Root: HKA; Subkey: "Software\Classes\CalculiX.FBL\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\cgx.ico,0"
 Root: HKA; Subkey: "Software\Classes\CalculiX.FBL\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""-b"" ""%1"""
 
+; .fbd batch file association
+Root: HKA; Subkey: "Software\Classes\.fbd"; ValueType: string; ValueName: ""; ValueData: "CalculiX.FBD"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.fbd\OpenWithProgids"; ValueType: string; ValueName: "CalculiX.FBD"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\CalculiX.FBD"; ValueType: string; ValueName: ""; ValueData: "CalculiX Batch File (.fbd)"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\CalculiX.FBD\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\cgx.ico,0"
+Root: HKA; Subkey: "Software\Classes\CalculiX.FBD\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""-b"" ""%1"""
+
 ; .inp file association
 Root: HKA; Subkey: "Software\Classes\.inp"; ValueType: string; ValueName: ""; ValueData: "CalculiX.INP"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.inp\OpenWithProgids"; ValueType: string; ValueName: "CalculiX.INP"; ValueData: ""; Flags: uninsdeletevalue
