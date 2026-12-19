@@ -19,6 +19,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <errno.h>
 #include <time.h>
 #include <stdint.h>
 
@@ -391,21 +392,77 @@ static void process_queued_commands(void) {
     pthread_mutex_unlock(&g_cmd_queue_mutex);
 }
 
+static void stdin_dispatch_line(const char *line)
+{
+  queue_command(line);
+
+  strncpy(g_last_cmd_echo, line, sizeof(g_last_cmd_echo) - 1);
+  int elen = (int)strlen(g_last_cmd_echo);
+  while (elen > 0 && (g_last_cmd_echo[elen-1] == '\n' || g_last_cmd_echo[elen-1] == '\r'))
+  {
+    g_last_cmd_echo[--elen] = '\0';
+  }
+}
+
+/* The stdin listener reads the raw OS handle (read() on POSIX, ReadFile() on
+   Windows) instead of fgets(stdin). fgets() holds the stdin FILE lock while it
+   blocks waiting for input, and both newer glibc and the Windows CRT lock every
+   stdio stream during exit() in order to flush it. exit() (the "quit"/"exit"
+   commands, the menu Exit entry, or returning from main after the window is
+   closed) then deadlocks against this thread (issues #20, #21). Reading the
+   raw handle takes no stdio lock, so exit() can proceed and end the process. */
+#ifdef _WIN32
+/* windows.h comes from cgx_glut_glfw.h */
+/* returns bytes read, 0 on EOF/error */
+static long stdin_read_chunk(char *buf, size_t size)
+{
+  DWORD n = 0;
+  if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), buf, (DWORD)size, &n, NULL)) return 0;
+  return (long)n;
+}
+#else
+/* returns bytes read, 0 on EOF/error */
+static long stdin_read_chunk(char *buf, size_t size)
+{
+  for (;;)
+  {
+    ssize_t n = read(STDIN_FILENO, buf, size);
+    if (n < 0 && errno == EINTR) continue;
+    return (n > 0) ? (long)n : 0;
+  }
+}
+#endif
+
 static void *stdin_listener_thread(void *arg)
 {
   (void)arg;
   char line[512];
+  size_t len = 0;
+  char buf[256];
+  long n;
 
-  while (fgets(line, sizeof(line), stdin))
+  while ((n = stdin_read_chunk(buf, sizeof(buf))) > 0)
   {
-    queue_command(line);
-
-    strncpy(g_last_cmd_echo, line, sizeof(g_last_cmd_echo) - 1);
-    int elen = (int)strlen(g_last_cmd_echo);
-    while (elen > 0 && (g_last_cmd_echo[elen-1] == '\n' || g_last_cmd_echo[elen-1] == '\r'))
+    for (long i = 0; i < n; i++)
     {
-      g_last_cmd_echo[--elen] = '\0';
+      if (buf[i] == '\r') continue; /* CRLF line endings (Windows consoles) */
+      /* overlong lines are truncated; the rest up to '\n' is dropped */
+      if (len < sizeof(line) - 2) line[len++] = buf[i];
+      if (buf[i] == '\n')
+      {
+        if (line[len-1] != '\n') line[len++] = '\n';
+        line[len] = '\0';
+        stdin_dispatch_line(line);
+        len = 0;
+      }
     }
+  }
+
+  /* last line without a trailing newline before EOF */
+  if (len > 0)
+  {
+    line[len] = '\0';
+    stdin_dispatch_line(line);
   }
   return NULL;
 }
