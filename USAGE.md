@@ -45,7 +45,7 @@ For external 3D post-processing, `send all vtu all` writes native XML VTK unstru
 
 ## Compared with upstream CalculiX GraphiX 2.23
 
-This repository tracks upstream CalculiX GraphiX 2.23 (`cgx_2.23`). Upstream geometry, meshing (`libSNL`), batch execution, `.fbl` macro syntax, and solver file interfaces are kept compatible so existing CalculiX workflows run unmodified.
+This repository is a modified version of CalculiX GraphiX 2.23 (`cgx_2.23`). It is not an official CalculiX release and is not affiliated with or endorsed by the CalculiX authors; please report problems with this edition here. Upstream geometry, meshing (`libSNL`), batch execution, `.fbl` macro syntax, and solver file interfaces are kept compatible so existing CalculiX workflows run unmodified.
 
 | | Upstream CGX 2.23 | This edition |
 |:---|:---|:---|

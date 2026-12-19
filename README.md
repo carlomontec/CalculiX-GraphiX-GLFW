@@ -1,6 +1,6 @@
 # CalculiX GraphiX (GLFW Edition)
 
-[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](cgx_2.23/COPYING)
+[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](LICENSE)
 [![Platform: Linux (x86_64, ARM64) | macOS | Windows](https://img.shields.io/badge/Platform-Linux%20x86__64%20%2F%20ARM64%20%7C%20macOS%20%7C%20Windows-brightgreen.svg)](#quick-install)
 [![Graphics: GLFW3 + OpenGL](https://img.shields.io/badge/Graphics-GLFW3%20%2B%20OpenGL-orange.svg)](#highlights)
 [![Export: ParaView VTU/PVD](https://img.shields.io/badge/Export-ParaView%20VTU%2FPVD-purple.svg)](USAGE.md#paraview-export)
@@ -54,7 +54,9 @@ See [USAGE.md](USAGE.md) for controls, common commands, and the detailed compari
 | [INSTALL.md](INSTALL.md) | Installers, pre-built binaries, CMake/Makefile builds, Gatekeeper/SmartScreen, uninstall |
 | [USAGE.md](USAGE.md) | Mouse/keyboard controls, interactive commands, ParaView export, upstream comparison, tests |
 | [`cgx_2.23/doc/cgx.pdf`](cgx_2.23/doc/cgx.pdf) | Upstream CalculiX GraphiX user manual |
-| [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) | Licenses for bundled third-party libraries and headers |
+| [NOTICE.md](NOTICE.md) | Origin of this edition, copyright and summary of modifications |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to build, test and submit changes |
+| [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) | Licenses for bundled third-party libraries, headers and fonts |
 
 ## Companion project: CalculiX CrunchiX Multi-Solver Edition
 
@@ -66,7 +68,11 @@ The goal is a CalculiX GraphiX that is straightforward to install and run on mod
 
 ## Attribution and license
 
-CalculiX GraphiX is free software distributed under the GNU General Public License version 2 ([`cgx_2.23/COPYING`](cgx_2.23/COPYING)). CalculiX GraphiX was created by **Klaus Wittig**, and CalculiX CrunchiX is written and maintained by **Dr. Guido Dhondt**. This edition is maintained by **Dr. Carlo Monjaraz-Tec** ([@carlomontec](https://github.com/carlomontec)).
+CalculiX GraphiX was created by **Klaus Wittig** (Copyright (C) 1996 Klaus Wittig), and CalculiX CrunchiX is written and maintained by **Dr. Guido Dhondt**. This edition is a modified version of CalculiX GraphiX 2.23, maintained by **Dr. Carlo Monjaraz-Tec** ([@carlomontec](https://github.com/carlomontec)). The original copyright notices are kept in all source files.
+
+CalculiX GraphiX and this modified version are free software distributed under the GNU General Public License version 2 ([LICENSE](LICENSE), identical to [`cgx_2.23/COPYING`](cgx_2.23/COPYING)). See [NOTICE.md](NOTICE.md) for the origin of this edition and a summary of the modifications.
 
 - CalculiX: [calculix.de](https://www.calculix.de) and [dhondt.de](https://www.dhondt.de)
 - Community: [CalculiX Discourse](https://calculix.discourse.group)
+
+Bundled third-party components (GLFW3, TetGen, `stb_truetype.h`, `stb_image_write.h`, `msf_gif.h`, `libSNL`, the Iosevka font) keep their own licenses; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
