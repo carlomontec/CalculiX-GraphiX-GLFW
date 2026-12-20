@@ -10,11 +10,14 @@ echo "========================================================================"
 echo ""
 
 APP_PATH="/Applications/CalculiX GraphiX GLFW.app"
+if [ ! -d "$APP_PATH" ] && [ -d "$HOME/Applications/CalculiX GraphiX GLFW.app" ]; then
+    APP_PATH="$HOME/Applications/CalculiX GraphiX GLFW.app"
+fi
 BIN_PATH="$APP_PATH/Contents/MacOS/cgx_glfw_bin"
 LOCAL_BIN="$HOME/.local/bin"
 
 if [ ! -d "$APP_PATH" ]; then
-    echo "CalculiX GraphiX GLFW.app was not found in /Applications!"
+    echo "CalculiX GraphiX GLFW.app was not found in /Applications or ~/Applications!"
     echo ""
     echo "   Please drag 'CalculiX GraphiX GLFW.app' into your Applications"
     echo "   folder first, then run this installer again."

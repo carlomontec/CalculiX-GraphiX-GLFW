@@ -13,7 +13,7 @@ TEMP_DMG_DIR="$DIST_DIR/dmg_temp"
 echo "=== Creating macOS Drag-and-Drop DMG Installer ==="
 
 # Build bundle first
-"$SCRIPT_DIR/build_macos_bundle.sh"
+"$SCRIPT_DIR/build_macos_bundle.sh" "$@"
 
 rm -rf "$TEMP_DMG_DIR" "$DMG_PATH"
 mkdir -p "$TEMP_DMG_DIR"

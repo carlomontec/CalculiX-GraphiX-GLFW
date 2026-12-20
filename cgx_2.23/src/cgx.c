@@ -8411,7 +8411,7 @@ int main( int argc, char **argv )
      everything outright, immediately. */
   TerminateProcess(GetCurrentProcess(), 0);
 #else
-  return(1);
+  return(0);
 #endif
 }
 

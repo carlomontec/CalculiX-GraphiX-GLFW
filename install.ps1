@@ -6,7 +6,7 @@
 #   irm https://raw.githubusercontent.com/carlomontec/CalculiX-GraphiX-GLFW/main/uninstall.ps1 | iex
 #
 # 1-Liner Environment Variables:
-#   $env:CGX_MODE            = "auto"   # auto | binary | build | head | uninstall
+#   $env:CGX_MODE            = "auto"   # auto | installer | binary | build | head | uninstall
 #   $env:CGX_INSTALL_DIR     = "$env:USERPROFILE\.local\bin"
 #   $env:CGX_TAG             = ""       # Specific release tag (e.g. v2.23-glfw-0.11.0)
 #   $env:CGX_FORCE           = "1"      # Replace or uninstall without prompting
@@ -16,6 +16,7 @@
 #
 # Local Usage (from cloned repo):
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
+#   .\install.ps1 -Mode installer
 #   .\install.ps1 -Mode binary -NonInteractive
 #   .\install.ps1 -Mode build -Tag v2.23-glfw-0.11.0
 #   .\install.ps1 -Mode head -Force -NonInteractive
@@ -25,7 +26,7 @@
 [CmdletBinding()]
 param (
     [Parameter(Mandatory=$false)]
-    [ValidateSet("auto", "binary", "build", "head", "uninstall")]
+    [ValidateSet("auto", "installer", "binary", "build", "head", "uninstall")]
     [string]$Mode = $(if ($env:CGX_MODE) { $env:CGX_MODE } else { "auto" }),
 
     [Parameter(Mandatory=$false)]
@@ -682,6 +683,52 @@ function Do-FastInstall([string]$TargetDir, [string]$AliasName, [string]$BaseRel
     }
 }
 
+function Do-WindowsSetupInstall([string]$BaseReleaseUrl, [string]$RequestedTag) {
+    Write-Step "Fetching Windows Desktop Installer (Inno Setup)..."
+
+    $setupAsset = "CalculiX-GraphiX-GLFW-Setup-windows-x86_64.exe"
+    $downloadUrl = "${BaseReleaseUrl}/${setupAsset}"
+    $setupFile = Join-Path $env:TEMP ("cgx_setup_" + [System.Guid]::NewGuid().ToString("N") + "_" + $setupAsset)
+
+    try {
+        Write-Host "Checking release asset: $downloadUrl" -ForegroundColor Cyan
+        try {
+            Invoke-DownloadFile -Url $downloadUrl -OutFile $setupFile
+        } catch {
+            if (-not [string]::IsNullOrWhiteSpace($RequestedTag)) {
+                Fail-Install "Windows Setup installer was not found for tag '$RequestedTag' at $BaseReleaseUrl."
+            }
+            Fail-Install "Could not download ${setupAsset}: $($_.Exception.Message)"
+        }
+
+        if (-not (Test-Path $setupFile) -or ((Get-Item $setupFile).Length -le 0)) {
+            Fail-Install "Downloaded installer '$setupAsset' was empty."
+        }
+
+        Verify-Sha256 -FilePath $setupFile -AssetName $setupAsset -BaseReleaseUrl $BaseReleaseUrl
+
+        Write-Step "Launching CalculiX GraphiX GLFW Setup..."
+        if ($NonInteractive) {
+            $setupArgs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/TASKS=addtopath")
+            $proc = Start-Process -FilePath $setupFile -ArgumentList $setupArgs -Wait -PassThru
+        } else {
+            $proc = Start-Process -FilePath $setupFile -Wait -PassThru
+        }
+
+        if ($proc.ExitCode -eq 0) {
+            Write-Success "Windows Desktop Installer completed."
+        } else {
+            Write-Warn "Windows Desktop Installer exited with code $($proc.ExitCode) (cancelled or interrupted)."
+            return $false
+        }
+        return $true
+    } finally {
+        if (Test-Path $setupFile) {
+            Remove-Item $setupFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 # -----------------------------------------------------------------------------
 # Build from Source Installation (MSYS2 UCRT64)
 # -----------------------------------------------------------------------------
@@ -1248,24 +1295,49 @@ function Invoke-CgxInstaller {
             $selectedMode = "binary"
         } else {
             Write-Host "`nChoose an action:" -ForegroundColor Cyan
-            Write-Host "  [1] Fast Install (Pre-built Release Binary) - Latest static release (cgx_glfw.exe + cgx.exe) [Default]"
-            Write-Host "  [2] Build from Source (Stable Release Tag) - Compiles locally with MSYS2 UCRT64 (cgx_glfw.exe + cgx.exe)"
-            Write-Host "  [3] Build from Source (Latest Development Commit) - Latest 'main' branch (cgx_glfw.exe + cgx_dev.exe)"
-            Write-Host "  [4] Uninstall - Remove installed binaries, aliases, and PATH entries"
-            $choice = Prompt-Value "`nEnter choice (1, 2, 3, or 4)" "1"
+            Write-Host "  [1] Windows Desktop Installer (Setup Wizard) - Start Menu, .frd/.fbl/.fbd/.inp file associations, and CLI PATH [Default]"
+            Write-Host "  [2] Standalone CLI Binary Only - Static release (cgx_glfw.exe + cgx.exe)"
+            Write-Host "  [3] Build from Source (Stable Release Tag) - Compiles locally with MSYS2 UCRT64 (cgx_glfw.exe + cgx.exe)"
+            Write-Host "  [4] Build from Source (Latest Development Commit) - Latest 'main' branch (cgx_glfw.exe + cgx_dev.exe)"
+            Write-Host "  [5] Uninstall - Remove installed binaries, aliases, and PATH entries"
+            $choice = Prompt-Value "`nEnter choice (1, 2, 3, 4, or 5)" "1"
 
             switch ($choice) {
-                "1" { $selectedMode = "binary" }
-                "2" { $selectedMode = "build" }
-                "3" { $selectedMode = "head" }
-                "4" { $selectedMode = "uninstall" }
-                default { Fail-Install "Invalid selection '$choice'. Expected 1, 2, 3, or 4." }
+                "1" { $selectedMode = "installer" }
+                "2" { $selectedMode = "binary" }
+                "3" { $selectedMode = "build" }
+                "4" { $selectedMode = "head" }
+                "5" { $selectedMode = "uninstall" }
+                default { Fail-Install "Invalid selection '$choice'. Expected 1, 2, 3, 4, or 5." }
             }
         }
     }
 
     if ($selectedMode -eq "uninstall") {
         Do-Uninstall -RequestedInstallDir $InstallDir
+        return
+    }
+
+    if ($env:CGX_DOWNLOAD_BASE_URL) {
+        $resolvedReleaseUrl = $env:CGX_DOWNLOAD_BASE_URL.TrimEnd('/')
+    } elseif (-not [string]::IsNullOrWhiteSpace($Tag)) {
+        $resolvedReleaseUrl = "https://github.com/${Repo}/releases/download/${Tag}"
+    } else {
+        $resolvedReleaseUrl = $DefaultReleaseUrl
+    }
+
+    if ($selectedMode -eq "installer") {
+        $ok = Do-WindowsSetupInstall -BaseReleaseUrl $resolvedReleaseUrl -RequestedTag $Tag
+        if ($ok) {
+            Install-RuntimeTools
+            Write-Header "CalculiX GraphiX (GLFW Edition) Installed! [Windows Desktop]"
+            Write-Host "`nIncluded Features:" -ForegroundColor Yellow
+            Write-Host "   - Start Menu shortcut & Desktop icon (optional)" -ForegroundColor Green
+            Write-Host "   - Double-click file associations (.frd, .fbl, .fbd, .inp)" -ForegroundColor Green
+            Write-Host "   - CLI commands 'cgx' and 'cgx_glfw' (if 'Add to PATH' task was checked)" -ForegroundColor Green
+            Write-Host "`nOpen a new Command Prompt or PowerShell window to run 'cgx model.frd'." -ForegroundColor Cyan
+            Write-Host "================================================================`n" -ForegroundColor Cyan
+        }
         return
     }
 
@@ -1283,14 +1355,6 @@ function Invoke-CgxInstaller {
 
     $isHead = ($selectedMode -eq "head")
     $aliasName = if ($isHead) { "cgx_dev.exe" } else { "cgx.exe" }
-
-    if ($env:CGX_DOWNLOAD_BASE_URL) {
-        $resolvedReleaseUrl = $env:CGX_DOWNLOAD_BASE_URL.TrimEnd('/')
-    } elseif (-not [string]::IsNullOrWhiteSpace($Tag)) {
-        $resolvedReleaseUrl = "https://github.com/${Repo}/releases/download/${Tag}"
-    } else {
-        $resolvedReleaseUrl = $DefaultReleaseUrl
-    }
 
     if (-not (Test-ExistingInstallation -TargetDir $chosenDir -AliasName $aliasName)) {
         return

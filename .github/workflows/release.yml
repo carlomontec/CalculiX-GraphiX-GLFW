@@ -53,7 +53,8 @@ jobs:
           codesign --force --deep --sign - dist/cgx_glfw-macos-arm64
 
           echo "=== Building macOS DMG ==="
-          ./packaging/macos/create_dmg.sh
+          APP_VERSION=$(if [[ "${{ github.ref }}" == refs/tags/* ]]; then echo "${{ github.ref_name }}" | sed 's/^v//'; else echo "2.23-dev"; fi)
+          APP_VERSION="$APP_VERSION" ./packaging/macos/create_dmg.sh
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

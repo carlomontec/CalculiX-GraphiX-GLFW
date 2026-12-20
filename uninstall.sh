@@ -134,6 +134,27 @@ if [ -w "/usr/local/bin" ] && { [ -f "${GLOBAL_BIN}" ] || [ -L "${GLOBAL_BIN}" ]
     FOUND_ITEMS=$((FOUND_ITEMS + 1))
 fi
 
+FOUND_APPS=()
+if [ "${OS_RAW}" = "Darwin" ]; then
+    APP_NAME="CalculiX GraphiX GLFW.app"
+    for candidate_app in "/Applications/${APP_NAME}" "${HOME}/Applications/${APP_NAME}" "${CGX_APP_DIR:+${CGX_APP_DIR/#\~/$HOME}/${APP_NAME}}"; do
+        if [ -n "${candidate_app}" ] && [ -d "${candidate_app}" ]; then
+            already_listed=0
+            for existing_app in "${FOUND_APPS[@]}"; do
+                if [ "${existing_app}" = "${candidate_app}" ]; then
+                    already_listed=1
+                    break
+                fi
+            done
+            if [ "$already_listed" -eq 0 ]; then
+                FOUND_APPS+=("${candidate_app}")
+                echo -e "  [Found] macOS App Bundle: ${BOLD}${candidate_app}${NC}"
+                FOUND_ITEMS=$((FOUND_ITEMS + 1))
+            fi
+        fi
+    done
+fi
+
 if [ -d "${SOURCE_DIR}" ]; then
     echo -e "  [Found] Build Source Cache: ${BOLD}${SOURCE_DIR}${NC}"
     FOUND_ITEMS=$((FOUND_ITEMS + 1))
@@ -194,6 +215,28 @@ fi
 # 2. Clean /usr/local/bin symlink only if writable
 if [ -w "/usr/local/bin" ]; then
     rm -f "${GLOBAL_BIN}" "${GLOBAL_ALIAS}" "${GLOBAL_DEV_ALIAS}" 2>/dev/null || true
+fi
+
+# 2b. Remove macOS App Bundle if detected and parent directory is writable
+if [ "${#FOUND_APPS[@]}" -gt 0 ]; then
+    for app_item in "${FOUND_APPS[@]}"; do
+        app_parent="$(dirname "${app_item}")"
+        if [ -w "${app_parent}" ]; then
+            REMOVE_APP="Y"
+            if [ -z "$NON_INTERACTIVE" ]; then
+                echo ""
+                prompt_read "Remove macOS App Bundle (${app_item})? [Y/n] " "Y" REMOVE_APP
+            fi
+            if [[ "$REMOVE_APP" =~ ^[Yy]$ ]]; then
+                rm -rf "${app_item}"
+                echo -e "${GREEN}[OK] Removed macOS App Bundle: ${app_item}${NC}"
+            else
+                echo -e "${YELLOW}Preserved macOS App Bundle: ${app_item}${NC}"
+            fi
+        else
+            echo -e "${YELLOW}Notice: '${app_item}' is in a protected folder (${app_parent}). Drag it to Trash manually to remove it without sudo.${NC}"
+        fi
+    done
 fi
 
 # 3. Clean source cache directory

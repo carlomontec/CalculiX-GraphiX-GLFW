@@ -83,9 +83,11 @@ echo -e "Detected Platform: ${BOLD}${GREEN}${OS} (${ARCH})${NC}"
 
 # Map to GitHub Release asset name
 BINARY_NAME=""
+DMG_NAME=""
 if [ "${OS}" = "Darwin" ]; then
     if [ "${ARCH}" = "arm64" ]; then
         BINARY_NAME="cgx_glfw-macos-arm64"
+        DMG_NAME="CalculiX-GraphiX-GLFW-macOS-arm64.dmg"
     else
         echo -e "${YELLOW}Notice: macOS Intel (${ARCH}) pre-built binaries are not provided. Falling back to local compilation...${NC}"
         BINARY_NAME=""
@@ -405,11 +407,40 @@ check_existing_installation() {
         fi
     done
 
+    local found_apps=()
+    if [ "${OS}" = "Darwin" ]; then
+        local app_name="CalculiX GraphiX GLFW.app"
+        local candidate_app=""
+        for candidate_app in "/Applications/${app_name}" "${HOME}/Applications/${app_name}" "${APP_DIR}/${app_name}"; do
+            if [ -d "${candidate_app}" ]; then
+                local already_listed=0
+                local existing_app=""
+                for existing_app in "${found_apps[@]}"; do
+                    if [ "${existing_app}" = "${candidate_app}" ]; then
+                        already_listed=1
+                        break
+                    fi
+                done
+                if [ "$already_listed" -eq 0 ]; then
+                    found_apps+=("${candidate_app}")
+                    found_items=$((found_items + 1))
+                fi
+            fi
+        done
+    fi
+
     if [ "$found_items" -eq 0 ]; then
         return 0
     fi
 
-    echo -e "\n${BOLD}${YELLOW}--> Existing installation detected in ${INSTALL_DIR}:${NC}"
+    echo -e "\n${BOLD}${YELLOW}--> Existing installation detected:${NC}"
+
+    if [ "${#found_apps[@]}" -gt 0 ]; then
+        local app_item=""
+        for app_item in "${found_apps[@]}"; do
+            echo -e "  - App:    ${BOLD}${app_item}${NC}"
+        done
+    fi
 
     if [ -f "${existing_bin}" ] || [ -L "${existing_bin}" ]; then
         local ver_info=""
@@ -536,6 +567,88 @@ do_fast_install() {
         do_build_install
         return
     fi
+}
+
+# Function: Install macOS Desktop App Bundle (.dmg) + CLI Symlinks
+do_macos_app_install() {
+    if [ "${OS}" != "Darwin" ] || [ -z "${DMG_NAME}" ]; then
+        echo -e "${YELLOW}Notice: macOS .dmg app bundle is only provided for Apple Silicon (arm64). Falling back to CLI install...${NC}"
+        do_fast_install
+        return
+    fi
+
+    local app_name="CalculiX GraphiX GLFW.app"
+    local target_app="${APP_DIR}/${app_name}"
+    local download_url="${RELEASE_URL}/${DMG_NAME}"
+    local tmp_base
+    tmp_base="$(mktemp "${TMPDIR:-/tmp}/cgx_dmg.XXXXXX")"
+    local tmp_dmg="${tmp_base}.dmg"
+    mv -f "${tmp_base}" "${tmp_dmg}"
+    local mount_dir
+    mount_dir="$(mktemp -d "${TMPDIR:-/tmp}/cgx_mnt.XXXXXX")"
+
+    echo -e "\n${BOLD}--> Fetching macOS Desktop App (.dmg) from:${NC}"
+    echo "    ${download_url}"
+
+    if ! curl -fSL --progress-bar -o "${tmp_dmg}" "${download_url}"; then
+        rm -f "${tmp_dmg}"
+        rmdir "${mount_dir}" 2>/dev/null || true
+        echo -e "${YELLOW}Notice: macOS .dmg not found on GitHub Releases yet (${download_url}).${NC}"
+        echo -e "${BOLD}--> Falling back to standalone CLI binary install...${NC}"
+        do_fast_install
+        return
+    fi
+
+    verify_sha256 "${tmp_dmg}" "${DMG_NAME}"
+
+    echo -e "${BOLD}--> Mounting disk image and installing ${app_name} into ${APP_DIR}...${NC}"
+    if ! hdiutil attach "${tmp_dmg}" -nobrowse -readonly -mountpoint "${mount_dir}" -quiet; then
+        rm -f "${tmp_dmg}"
+        rmdir "${mount_dir}" 2>/dev/null || true
+        echo -e "${RED}Error: Failed to mount ${DMG_NAME}.${NC}"
+        exit 1
+    fi
+
+    if [ ! -d "${mount_dir}/${app_name}" ]; then
+        hdiutil detach "${mount_dir}" -quiet 2>/dev/null || true
+        rm -f "${tmp_dmg}"
+        rmdir "${mount_dir}" 2>/dev/null || true
+        echo -e "${RED}Error: '${app_name}' was not found inside ${DMG_NAME}.${NC}"
+        exit 1
+    fi
+
+    mkdir -p "${APP_DIR}"
+    rm -rf "${target_app}"
+    if command -v ditto &>/dev/null; then
+        ditto "${mount_dir}/${app_name}" "${target_app}"
+    else
+        cp -R "${mount_dir}/${app_name}" "${target_app}"
+    fi
+
+    hdiutil detach "${mount_dir}" -quiet 2>/dev/null || true
+    rmdir "${mount_dir}" 2>/dev/null || true
+    rm -f "${tmp_dmg}"
+
+    # Clear Gatekeeper quarantine and refresh Launch Services registration
+    xattr -cr "${target_app}" 2>/dev/null || true
+    local lsreg="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+    if [ -x "${lsreg}" ]; then
+        "${lsreg}" -f "${target_app}" 2>/dev/null || true
+    fi
+
+    # Link user-space CLI tools directly to the single binary inside the .app bundle
+    local app_bin="${target_app}/Contents/MacOS/cgx_glfw_bin"
+    mkdir -p "${INSTALL_DIR}"
+    rm -f "${INSTALL_DIR}/cgx_glfw" "${INSTALL_DIR}/cgx"
+    ln -sf "${app_bin}" "${INSTALL_DIR}/cgx_glfw"
+    ln -sf "cgx_glfw" "${INSTALL_DIR}/cgx"
+
+    if ! "${INSTALL_DIR}/cgx_glfw" --version >/dev/null 2>&1; then
+        echo -e "${YELLOW}Notice: Could not verify '--version' on installed app binary (${app_bin}).${NC}"
+    fi
+
+    echo -e "${GREEN}[OK] Installed macOS App Bundle: ${target_app}${NC}"
+    echo -e "${GREEN}[OK] Linked CLI commands: ${INSTALL_DIR}/cgx and ${INSTALL_DIR}/cgx_glfw -> ${app_bin}${NC}"
 }
 
 # Function: Compile from Source
@@ -710,12 +823,21 @@ finalize_installation() {
     fi
 
     echo -e "\n${BOLD}${GREEN}=====================================================${NC}"
-    if [ "$USE_HEAD" = "1" ]; then
+    if [ "$CHOICE" = "app" ]; then
+        echo -e "${BOLD}${GREEN}   Installation Complete! [Desktop App + CLI]       ${NC}"
+    elif [ "$USE_HEAD" = "1" ]; then
         echo -e "${BOLD}${GREEN}   Installation Complete! [Bleeding-Edge Development]${NC}"
     else
         echo -e "${BOLD}${GREEN}   Installation Complete! [Stable Release]          ${NC}"
     fi
     echo -e "${BOLD}${GREEN}=====================================================${NC}"
+
+    if [ "$CHOICE" = "app" ]; then
+        echo -e "Desktop App installed to:"
+        echo -e "    ${BOLD}${APP_DIR}/CalculiX GraphiX GLFW.app${NC}"
+        echo -e "Double-clicking .frd, .fbl, .fbd, or .inp files in Finder will open them in CGX."
+        echo -e ""
+    fi
 
     if [ "$USE_HEAD" = "1" ]; then
         echo -e "You can now run this development build from your terminal:"
@@ -790,6 +912,29 @@ do_uninstall() {
         found_items=$((found_items + 1))
     fi
 
+    local found_apps=()
+    if [ "${OS}" = "Darwin" ]; then
+        local app_name="CalculiX GraphiX GLFW.app"
+        local candidate_app=""
+        for candidate_app in "/Applications/${app_name}" "${HOME}/Applications/${app_name}" "${CGX_APP_DIR:+${CGX_APP_DIR/#\~/$HOME}/${app_name}}"; do
+            if [ -n "${candidate_app}" ] && [ -d "${candidate_app}" ]; then
+                local already_listed=0
+                local existing_app=""
+                for existing_app in "${found_apps[@]}"; do
+                    if [ "${existing_app}" = "${candidate_app}" ]; then
+                        already_listed=1
+                        break
+                    fi
+                done
+                if [ "$already_listed" -eq 0 ]; then
+                    found_apps+=("${candidate_app}")
+                    echo -e "  [Found] macOS App Bundle: ${BOLD}${candidate_app}${NC}"
+                    found_items=$((found_items + 1))
+                fi
+            fi
+        done
+    fi
+
     if [ -d "${source_dir}" ]; then
         echo -e "  [Found] Build Source Cache: ${BOLD}${source_dir}${NC}"
         found_items=$((found_items + 1))
@@ -832,6 +977,52 @@ do_uninstall() {
         rm -f "${global_bin}" "${global_alias}" "${global_dev_alias}" 2>/dev/null || true
     fi
 
+    if [ "${#found_apps[@]}" -gt 0 ]; then
+        local app_item=""
+        for app_item in "${found_apps[@]}"; do
+            local app_parent
+            app_parent="$(dirname "${app_item}")"
+            if [ -w "${app_parent}" ]; then
+                local remove_app="Y"
+                if [ -z "$NON_INTERACTIVE" ] && [ -z "$FORCE_OVERWRITE" ]; then
+                    echo ""
+                    prompt_read "Remove macOS App Bundle (${app_item})? [Y/n]: " "Y" remove_app
+                fi
+                if [[ "$remove_app" =~ ^[Yy]$ ]]; then
+                    rm -rf "${app_item}"
+                    echo -e "${GREEN}[OK] Removed macOS App Bundle: ${app_item}${NC}"
+                else
+                    echo -e "${YELLOW}Preserved macOS App Bundle: ${app_item}${NC}"
+                fi
+            else
+                echo -e "${YELLOW}Notice: '${app_item}' is in a protected folder (${app_parent}). Drag it to Trash manually to remove it without sudo.${NC}"
+            fi
+        done
+    fi
+
+    local found_apps=()
+    if [ "${OS}" = "Darwin" ]; then
+        local app_name="CalculiX GraphiX GLFW.app"
+        local candidate_app=""
+        for candidate_app in "/Applications/${app_name}" "${HOME}/Applications/${app_name}" "${CGX_APP_DIR:+${CGX_APP_DIR/#\~/$HOME}/${app_name}}"; do
+            if [ -n "${candidate_app}" ] && [ -d "${candidate_app}" ]; then
+                local already_listed=0
+                local existing_app=""
+                for existing_app in "${found_apps[@]}"; do
+                    if [ "${existing_app}" = "${candidate_app}" ]; then
+                        already_listed=1
+                        break
+                    fi
+                done
+                if [ "$already_listed" -eq 0 ]; then
+                    found_apps+=("${candidate_app}")
+                    echo -e "  [Found] macOS App Bundle: ${BOLD}${candidate_app}${NC}"
+                    found_items=$((found_items + 1))
+                fi
+            fi
+        done
+    fi
+
     if [ -d "${source_dir}" ]; then
         local remove_src="Y"
         if [ -n "$KEEP_SOURCE" ]; then
@@ -867,9 +1058,33 @@ FORCE_OVERWRITE=""
 KEEP_SOURCE=""
 TARGET_TAG=""
 CUSTOM_DIR_SPECIFIED=""
+APP_DIR=""
+if [ "${OS}" = "Darwin" ]; then
+    if [ -n "${CGX_APP_DIR:-}" ]; then
+        APP_DIR="${CGX_APP_DIR/#\~/$HOME}"
+    elif [ -w "/Applications" ]; then
+        APP_DIR="/Applications"
+    else
+        APP_DIR="${HOME}/Applications"
+    fi
+fi
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --app)
+            CHOICE="app"
+            shift
+            ;;
+        --app-dir)
+            if [ -n "$2" ]; then
+                APP_DIR="$2"
+                APP_DIR="${APP_DIR/#\~/$HOME}"
+                shift 2
+            else
+                echo -e "${RED}Error: $1 requires a directory argument.${NC}"
+                exit 1
+            fi
+            ;;
         --binary|--fast|-b)
             CHOICE="1"
             shift
@@ -922,6 +1137,8 @@ while [[ $# -gt 0 ]]; do
         --help|-h)
             echo "Usage: install.sh [OPTION]"
             echo "Options:"
+            echo "  --app               macOS (arm64): Download .dmg, install .app bundle + CLI symlinks"
+            echo "  --app-dir <DIR>     macOS: Custom Applications folder (Default: /Applications if writable, else ~/Applications)"
             echo "  --binary,    -b     Fast install: Download pre-built binary (latest release tag)"
             echo "  --build,     -s     Power install: Compile locally with native CPU optimizations (latest release tag)"
             echo "  --nightly,   --head Build bleeding-edge from latest commit on 'main' branch (alias 'cgx_dev')"
@@ -960,16 +1177,39 @@ fi
 
 # If no CLI flag passed, prompt interactively with all options upfront
 if [ -z "$CHOICE" ]; then
-    echo -e "\nChoose action:"
-    echo -e "  ${BOLD}1) Fast Install${NC} (Download pre-built release binary) ${YELLOW}[Default]${NC}"
-    echo -e "  ${BOLD}2) Build from Source (Stable Release)${NC} (Compile latest release tag with -march=native)"
-    echo -e "  ${BOLD}3) Build from Source (Latest Development)${NC} (Compile latest 'main' commit -> alias 'cgx_dev')"
-    echo -e "  ${BOLD}4) Uninstall${NC} (Remove installed binaries, aliases, build cache, and PATH entry)"
-    echo ""
-    prompt_read "Select [1/2/3/4] (Default: 1): " "1" CHOICE
+    if [ "${OS}" = "Darwin" ] && [ -n "${DMG_NAME}" ]; then
+        echo -e "\nChoose action:"
+        echo -e "  ${BOLD}1) Desktop App + CLI${NC} (Download .dmg, install CalculiX GraphiX GLFW.app + cgx/cgx_glfw symlinks) ${YELLOW}[Default]${NC}"
+        echo -e "  ${BOLD}2) Standalone CLI Binary Only${NC} (Download pre-built release binary)"
+        echo -e "  ${BOLD}3) Build from Source (Stable Release)${NC} (Compile latest release tag with -march=native)"
+        echo -e "  ${BOLD}4) Build from Source (Latest Development)${NC} (Compile latest 'main' commit -> alias 'cgx_dev')"
+        echo -e "  ${BOLD}5) Uninstall${NC} (Remove installed app bundle, binaries, aliases, build cache, and PATH entry)"
+        echo ""
+        prompt_read "Select [1/2/3/4/5] (Default: 1): " "1" MAC_MENU_CHOICE
+        case "$MAC_MENU_CHOICE" in
+            1) CHOICE="app" ;;
+            2) CHOICE="1" ;;
+            3) CHOICE="2" ;;
+            4) CHOICE="3" ;;
+            5) CHOICE="4" ;;
+            *)
+                echo -e "${RED}Invalid selection. Exiting.${NC}"
+                exit 1
+                ;;
+        esac
+    else
+        echo -e "\nChoose action:"
+        echo -e "  ${BOLD}1) Fast Install${NC} (Download pre-built release binary) ${YELLOW}[Default]${NC}"
+        echo -e "  ${BOLD}2) Build from Source (Stable Release)${NC} (Compile latest release tag with -march=native)"
+        echo -e "  ${BOLD}3) Build from Source (Latest Development)${NC} (Compile latest 'main' commit -> alias 'cgx_dev')"
+        echo -e "  ${BOLD}4) Uninstall${NC} (Remove installed binaries, aliases, build cache, and PATH entry)"
+        echo ""
+        prompt_read "Select [1/2/3/4] (Default: 1): " "1" CHOICE
+    fi
 fi
 
 case "$CHOICE" in
+    app) ;;
     1) ;;
     2) ;;
     3) USE_HEAD="1" ;;
@@ -988,6 +1228,10 @@ check_existing_installation
 mkdir -p "${INSTALL_DIR}"
 
 case "$CHOICE" in
+    app)
+        do_macos_app_install
+        finalize_installation
+        ;;
     1)
         do_fast_install
         finalize_installation
